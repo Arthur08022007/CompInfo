@@ -61,15 +61,15 @@ List *btGetPostOrderData(BTree *tree)
     return t;
 }
 
-// Complexité de btFromTraversals: O(...)
+// Complexité de btFromTraversals: O(n)
 
 // Remplacez les "..." par la complexité de btFromTraversals en fonction de n,
 // le nombre de noeuds dans l'arbre. Ne modifiez rien d'autre sur la ligne 
 // que les "...".
 
 
-static void createBtRecursive(BTree *tree, ListNode **preNode, List *in, BTNode *parent, int isLeft){
-    if (listSize(in) == 0 ) {
+static void createBtRecursive(BTree *tree, ListNode **preNode, Dict *in, int indStart, int indEnd, BTNode *parent, int isLeft){
+    if (indStart > indEnd || *preNode == NULL) {
         return;
     }
     
@@ -89,35 +89,17 @@ static void createBtRecursive(BTree *tree, ListNode **preNode, List *in, BTNode 
         actual=btInsertRight(tree,parent, valRac);
     }
 
-    //Si simple noed, inutile de continuer
-    if(listSize(in)==1){
+    //Si simple noeud, inutile de continuer
+    if(indStart==indEnd){
         return;
     }
     //Séparation liste in
-    List *listLeft=listCreate();
-    List *listRight=listCreate();
-    ListNode *parcActual=listHead(in);
-    // Formation de la liste de gauche
-    for (;parcActual!=NULL && valRac!=listGetData(parcActual);parcActual=listNext(parcActual)){
-        listInsertLast(listLeft, listGetData(parcActual));
-    }
-    //passer une valeur
-     if (parcActual != NULL) {
-        parcActual = listNext(parcActual);
-    }
-
-    //liste droite
-    for (;NULL!=parcActual;parcActual=listNext(parcActual)){
-        listInsertLast(listRight, listGetData(parcActual));
-    }
+    // Recherche du emplacement rac
+    int racInd = (int)(size_t)dictSearch(in, valRac);
 
     //Appel récursif gauche puis droite
-    createBtRecursive(tree, preNode, listLeft, actual, 1);
-    createBtRecursive(tree, preNode, listRight, actual, 0);
-
-    //Libération mem
-    listFree(listLeft);
-    listFree(listRight);
+    createBtRecursive(tree, preNode, in,indStart,racInd-1, actual, 1);
+    createBtRecursive(tree, preNode, in,racInd+1,indEnd, actual, 0);
     
 
 
@@ -126,9 +108,18 @@ static void createBtRecursive(BTree *tree, ListNode **preNode, List *in, BTNode 
 BTree *btFromTraversals(List *pre, List *in)
 {
     ListNode *preFirst=listHead(pre);
+    int sizeIn =listSize(in);
     BTree *tree=btCreate();
-    createBtRecursive(tree,&preFirst,in,NULL, 0);
 
+    Dict *inDict= dictCreate(sizeIn);
+    int i=0;
+    for(ListNode *actual = listHead(in); actual!=NULL;actual=listNext(actual)){
+        dictInsert(inDict, listGetData(actual),(void*)(size_t)i);
+        i++;
+    }
+    createBtRecursive(tree,&preFirst,inDict,0,sizeIn-1,NULL, 0);
+
+    dictFree(inDict);
     
     return tree;
 }

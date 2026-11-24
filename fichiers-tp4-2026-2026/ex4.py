@@ -1,0 +1,108 @@
+# Complexité de get_at: O(...)
+# Compléter les "..." ci-dessous avec la complexité de get_at en fonction du
+# nombre h de versions enregistrées pour la clé demandée.
+
+# Complexité de diff: O(...)
+# Compléter les "..." ci-dessous avec la complexité de diff(v1, v2) en fonction
+# de d = v2 - v1, du nombre k de clés distinctes et du nombre maximal h de
+# versions enregistrées pour une clé.
+
+# Complexité de rollback: O(...)
+# Compléter les "..." ci-dessous avec la complexité de rollback(v) en fonction
+# de la version courante n et de la version v demandée.
+
+# Valeur spéciale enregistrée dans l'historique lorsqu'une clé est supprimée.
+class _Deleted:
+    def __repr__(self):
+        return "DELETED"
+
+DELETED = _Deleted()
+
+
+class VersionedDict:
+    def __init__(self):
+        self.version = 0     # numéro de la version courante
+        self.history = {}    # Dictionaire de paires (clé, liste de (version, valeur))
+        self.log = []        # log[i] = clé modifiée pour passer à la version i+1
+        self.size = 0        # nombre de clés présentes dans la version courante
+
+    def _record(self, key, value):
+        # Enregistre une modification de key et crée une nouvelle version
+        self.version += 1
+        if key not in self.history:
+            self.history[key] = []
+        self.history[key].append((self.version, value))
+        self.log.append(key)
+
+    def __contains__(self, key):
+        return key in self.history and self.history[key][-1][1] is not DELETED
+
+    def __getitem__(self, key):
+        if key not in self:
+            raise KeyError(key)
+        return self.history[key][-1][1]
+
+    def __setitem__(self, key, value):
+        if key not in self:
+            self.size += 1
+        self._record(key, value)
+
+    def __delitem__(self, key):
+        if key not in self:
+            raise KeyError(key)
+        self.size -= 1
+        self._record(key, DELETED)
+
+    def __len__(self):
+        return self.size
+
+    def todict(self):
+        return {key: h[-1][1] for (key, h) in self.history.items()
+                if h[-1][1] is not DELETED}
+
+    def __str__(self):
+        return "v{}: {}".format(self.version, self.todict())
+
+    def get_at(self, key, v):
+        pass # a compléter
+
+    def diff(self, v1, v2):
+        pass # a compléter
+
+    def rollback(self, v):
+        pass # a compléter
+
+
+if __name__ == "__main__":
+
+    d = VersionedDict()
+    d["a"] = 1          # version 1
+    d["b"] = 2          # version 2
+    d["a"] = 3          # version 3
+    del d["b"]          # version 4
+    d["c"] = 4          # version 5
+    d["a"] = 1          # version 6
+
+    # La réponse attendue est en commentaire
+
+    print(d)                                # v6: {'a': 1, 'c': 4}
+    print(d.history)
+    print(d.log)
+    print("len:", len(d))                   # 2
+
+    print("a in v2:", d.get_at("a", 2))        # 1
+    print("a in v5:", d.get_at("a", 5))        # 3
+    print("b in v3:", d.get_at("b", 3))        # 2
+    try:
+        d.get_at("b", 4)
+    except KeyError:
+        print("b missing in v4")             # b missing in v4
+
+    print("diff(2, 6):", d.diff(2, 6))      # {'b': (2, DELETED), 'c': (DELETED, 4)}
+    print("diff(0, 1):", d.diff(0, 1))      # {'a': (DELETED, 1)}
+
+    d.rollback(3)
+    print(d)                                # v3: {'a': 3, 'b': 2}
+    print("len:", len(d))                   # 2
+    d["d"] = 5
+    print(d)                                # v4: {'a': 3, 'b': 2, 'd': 5}
