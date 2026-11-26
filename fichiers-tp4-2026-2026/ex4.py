@@ -64,10 +64,40 @@ class VersionedDict:
         return "v{}: {}".format(self.version, self.todict())
 
     def get_at(self, key, v):
-        pass # a compléter
+
+        if not (0 <= v <= self.version):
+            raise ValueError
+        if key not in self.history or v==0:
+            raise KeyError(key)
+        for (ver, val) in reversed(self.history[key]):
+            if ver <= v:
+                if val is DELETED:
+                    raise KeyError(key)
+                return val
+        raise KeyError(key)
 
     def diff(self, v1, v2):
-        pass # a compléter
+        if not (0 <= v1 <= v2 <= self.version):
+            raise ValueError
+        result={}
+
+        candidate_keys = set(self.log[v1:v2])
+
+        for key in candidate_keys:
+            try:
+                val1 = self.get_at(key, v1)
+            except KeyError:
+                val1 = DELETED
+            try:    
+                val2 = self.get_at(key, v2)
+            except KeyError:
+                val2 = DELETED
+            if val1 != val2:
+                result[key] = (val1,val2)
+
+        return result
+
+    
 
     def rollback(self, v):
         pass # a compléter
