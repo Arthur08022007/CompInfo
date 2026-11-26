@@ -5,34 +5,94 @@
 #include "Operators.h"
 #include "Dict.h"
 
+
+typedef struct {
+    int arity;
+    double (*func)(double, double);
+} Operator;
+
+static Dict *op = NULL;
+
+
+
+static double addition(double a, double b){
+    return a + b;
+}
+
+static double soustraction(double a, double b){
+    return a - b;
+}
+
+static double multiplication(double a, double b){
+    return a * b;
+}
+
+static double division(double a, double b){
+    if(b==0){
+        return 1;
+    }
+    return a / b;
+}
+
+static double racine(double a, double b){
+    if (a<0){
+        a=abs(a);
+    }
+    return sqrt(a);
+}
+
+static double sinus(double a, double b){
+    return sin(a);
+}
+
+static double cosinus(double a, double b){
+    return cos(a);
+}
+
+static double expon(double a, double b){
+    if (a>50){
+        a=50;
+    }
+    return exp(a);
+}
+
+
 void opInit(){
-    const Dict *op=dictCreate(8);
-    dictInsert(op,"rac",sqrt);
-    dictInsert(op,"exp",exp);
-    dictInsert(op,"");
-    dictInsert(op,);
-    dictInsert(op,);
-    dictInsert(op,);
-    dictInsert(op,);
-    dictInsert(op,);
+    op=dictCreate(8);
+    opRegister("rac",1,racine);
+    opRegister("exp",1,expon);
+    opRegister("+",2,addition);
+    opRegister("-",2,soustraction);
+    opRegister("*",2,multiplication);
+    opRegister("/",2,division);
+    opRegister("sin",1,sinus);
+    opRegister("cos",1,cosinus);
 }
 
 void opFree(){
     dictFree(op);
 }
 
-void opExists(const char *name){
-
+int opExists(const char *name){
+    return dictContains(op,name);
 }
 
 int opParity(const char *name){
-
+    Operator *o =dictSearch(op,name);
+    return o->arity;
 }
 
 double opApply(const char *name, double a, double b){
-
+    Operator *o =dictSearch(op,name);
+    return o->func(a,b);
 }
 
 void opRegister(const char *name, int arity, double (*eval)(double, double)){
-
+    Operator *operation = malloc(sizeof(Operator));
+    if (operation == NULL)
+        terminate("Operator cannot be created due to malloc error");
+    operation->arity = arity;
+    operation->func  = eval;
+    dictInsert(op, name, op);  
 }
+
