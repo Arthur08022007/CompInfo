@@ -40,6 +40,36 @@ double srMSE(Expr *e, Dataset *ds){
     return mse / nbSamples;
 }
 
+static double srOutputVariance(Dataset *ds){
+    int nbSamples = dsNbSamples(ds);
+    double mean = 0.0;
+    for (int i = 0; i < nbSamples; i++)
+        mean += dsOutput(ds, i);
+    mean /= nbSamples;
+
+    double variance = 0.0;
+    for (int i = 0; i < nbSamples; i++) {
+        double difference = dsOutput(ds, i) - mean;
+        variance += difference * difference;
+    }
+    variance /= nbSamples;
+    return variance == 0.0 ? 1.0 : variance;
+}
+
+static double srFitness(Expr *e, Dataset *ds, double outputVariance,
+                        double parsimony){
+    return srMSE(e, ds) / outputVariance + parsimony * exprSize(e);
+}
+
+static int srBestIndex(double *fitness, int n){
+    int bestIndex = 0;
+    for (int i = 1; i < n; i++) {
+        if (fitness[i] < fitness[bestIndex])
+            bestIndex = i;
+    }
+    return bestIndex;
+}
+
 /* ------------------------------------------------------------------------
  * Selection and variation
  * ------------------------------------------------------------------------
@@ -158,14 +188,17 @@ Expr *srChild(Expr **pop, double *fitness, char **varNames, int nbVars,
 Expr *srRun(Dataset *ds, char **ops, int nbOps, SRParams p){
     int nbVars = dsNbInputs(ds);
     char **varNames = dsInputNames(ds);
+    double outputVariance = srOutputVariance(ds);
     Expr **pop = srInitPopulation(varNames, nbVars, ops, nbOps, &p);
     double *fitness = malloc(p.populationSize * sizeof(double));
     for (int i = 0; i < p.populationSize; i++) {
-        fitness[i] = srMSE(pop[i], ds) + p.parsimony * exprSize(pop[i]);
+        fitness[i] = srFitness(pop[i], ds, outputVariance, p.parsimony);
     }
     for (int gen = 0; gen < p.nbGenerations; gen++) {
         Expr **newPop = malloc(p.populationSize * sizeof(Expr *));
-        for (int i = 0; i < p.populationSize; i++) {
+        int bestIndex = srBestIndex(fitness, p.populationSize);
+        newPop[0] = exprCopy(pop[bestIndex]);
+        for (int i = 1; i < p.populationSize; i++) {
             newPop[i] = srChild(pop, fitness, varNames, nbVars, ops, nbOps, &p);
         }
         for (int i = 0; i < p.populationSize; i++) {
@@ -174,15 +207,10 @@ Expr *srRun(Dataset *ds, char **ops, int nbOps, SRParams p){
         free(pop);
         pop = newPop;
         for (int i = 0; i < p.populationSize; i++) {
-            fitness[i] = srMSE(pop[i], ds) + p.parsimony * exprSize(pop[i]);
+            fitness[i] = srFitness(pop[i], ds, outputVariance, p.parsimony);
         }
     }
-    int bestIndex = 0;
-    for (int i = 1; i < p.populationSize; i++) {
-        if (fitness[i] < fitness[bestIndex]) {
-            bestIndex = i;
-        }
-    }
+    int bestIndex = srBestIndex(fitness, p.populationSize);
     Expr *bestExpr = exprCopy(pop[bestIndex]);
     for (int i = 0; i < p.populationSize; i++) {
         exprFree(pop[i]);
