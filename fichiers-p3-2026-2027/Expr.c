@@ -214,7 +214,7 @@ static BTNode *nodeAtIndex(BTNode *node, int target, int *index)
  * 0). The leaves are variables taken among the nbVars names of varNames or
  * random constants. The internal nodes are operators taken among the nbOps
  * operator names of ops. */
-static BTNode *randomSheet(char **varNames, int nbVars, Expr *e){
+static BTNode *randomSheet(char **varNames, int nbVars){
     int randVar=randInt(10);
     if(randVar<6){
         int idx=randInt(nbVars);
@@ -253,12 +253,12 @@ static BTNode *randomOp(int d, char **varNames, int nbVars,char **ops, int nbOps
 }
 static BTNode *subRandom(int d, char **varNames, int nbVars,char **ops, int nbOps, Expr *e){
     if(d==0){
-        return randomSheet(varNames, nbVars,e);
+        return randomSheet(varNames, nbVars);
     }
 
     int randVar=randInt(10);
     if(randVar<3){
-        return randomSheet(varNames, nbVars,e);
+        return randomSheet(varNames, nbVars);
     }else{
         return randomOp(d,varNames,nbVars,ops,nbOps,e);
     }
@@ -336,6 +336,33 @@ void exprPerturbConstants(Expr *e, double sigma){
         }
     }
 }
+
+static int simplifyNode(BTNode *node)
+{
+    if (node->type == 0)
+        return 0;
+    if (node->type == 1)
+        return 1;
+
+    int arity = opArity(node->name);
+    int hasVariable = simplifyNode(node->left);
+    if (arity == 2)
+        hasVariable |= simplifyNode(node->right);
+    if (hasVariable)
+        return 1;
+
+    double value = opApply(node->name, node->left->value,
+                           arity == 2 ? node->right->value : 0.0);
+    FreeNodesRec(node->left);
+    FreeNodesRec(node->right);
+    node->type = 0;
+    node->value = value;
+    node->name = NULL;
+    node->left = NULL;
+    node->right = NULL;
+    return 0;
+}
+
 /* (Bonus) Simplifies e by replacing each subtree that contains no variable
  * by the constant equal to its value, and returns the result. e must not
  * be used anymore by the caller (use the returned expression instead). 
@@ -343,4 +370,9 @@ void exprPerturbConstants(Expr *e, double sigma){
  * change the value of the expression and reduce or keep constant the number
  * of nodes. For instance, 1*b, a*0, and b/1 can be simplified respectively
  * in b, 0, and b. */
-Expr *exprSimplify(Expr *e);
+Expr *exprSimplify(Expr *e)
+{
+    simplifyNode(e->root);
+    e->size = nodeCount(e->root);
+    return e;
+}
