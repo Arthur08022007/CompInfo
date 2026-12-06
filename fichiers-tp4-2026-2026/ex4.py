@@ -1,13 +1,13 @@
-# Complexité de get_at: O(...)
+# Complexité de get_at: O(log(h))
 # Compléter les "..." ci-dessous avec la complexité de get_at en fonction du
 # nombre h de versions enregistrées pour la clé demandée.
 
-# Complexité de diff: O(...)
+# Complexité de diff: O(d*log(h))
 # Compléter les "..." ci-dessous avec la complexité de diff(v1, v2) en fonction
 # de d = v2 - v1, du nombre k de clés distinctes et du nombre maximal h de
 # versions enregistrées pour une clé.
 
-# Complexité de rollback: O(...)
+# Complexité de rollback: O(n-v)
 # Compléter les "..." ci-dessous avec la complexité de rollback(v) en fonction
 # de la version courante n et de la version v demandée.
 
@@ -65,16 +65,24 @@ class VersionedDict:
 
     def get_at(self, key, v):
 
-        if not (0 <= v <= self.version):
+        if not (0 <= v <= self.version): #Test commentaire / vérif de la version donnée
             raise ValueError
-        if key not in self.history or v==0:
+        if key not in self.history or v==0: #Erreur si clée inconnue
             raise KeyError(key)
-        for (ver, val) in reversed(self.history[key]):
-            if ver <= v:
-                if val is DELETED:
-                    raise KeyError(key)
-                return val
-        raise KeyError(key)
+        if self.history[key][0][0] > v:
+            raise KeyError(key)
+
+        left=0
+        right=len(self.history[key])
+        while(left+1< right):
+            milieu=left+(right-left)//2
+            if(self.history[key][milieu][0]<=v):
+                left=milieu
+            else:
+                right=milieu
+        if (self.history[key][left][1] is DELETED):
+            raise KeyError(key)
+        return self.history[key][left][1]
 
     def diff(self, v1, v2):
         if not (0 <= v1 <= v2 <= self.version):
@@ -100,7 +108,26 @@ class VersionedDict:
     
 
     def rollback(self, v):
-        pass # a compléter
+        if not (0<=v<=self.version):
+            raise ValueError
+
+        for i in range(self.version - 1, v-1, -1):
+            key= self.log[i]
+            removed_val=self.history[key].pop()[1]
+
+            if not self.history[key]:
+                del self.history[key]
+                if removed_val is not DELETED:
+                    self.size -= 1
+            else:
+                prev_val=self.history[key][-1][1]
+                if removed_val is DELETED and prev_val is not DELETED:
+                    self.size += 1
+                elif removed_val is not DELETED and prev_val is DELETED:
+                    self.size-=1
+        
+        del self.log[v:]
+        self.version=v
 
 
 if __name__ == "__main__":
