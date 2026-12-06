@@ -22,11 +22,11 @@ struct Expr_t {
     int size;
 };
 
-static BTNode *createNode(int type, char *name, double value)
+static BTNode *createNode(int type, const char *name, double value)
 {
     BTNode *n = malloc(sizeof(BTNode));
     if (!n)
-        terminate("Node can not be created");
+        return NULL;
     if (type == 0) {
         n->type = 0;
         n->name = NULL;
@@ -44,35 +44,11 @@ static BTNode *createNode(int type, char *name, double value)
     return n;
 }
 
-BTNode *btCreateRoot(Expr_t *tree, void *data)
-{
-    BTNode *root = createNode(data);
-    tree->root = root;
-    return root;
-}
-
-BTNode *btInsertLeft(Expr_t *tree, BTNode *n, void *data)
-{
-    (void)(tree);
-    BTNode *nleft = createNode(data);
-    n->left = nleft;
-    nleft->parent = n;
-    return nleft;
-}
-
-BTNode *btInsertRight(Expr_t *tree, BTNode *n, void *data)
-{
-    (void)(tree);
-    BTNode *nright = createNode(data);
-    n->right = nright;
-    nright->parent = n;
-    return nright;
-}
 
 static Expr  *exprCreate(void) {
   Expr *tree = malloc(sizeof(Expr));
   if (!tree)
-    terminate("Expr can not be created");
+    return NULL;
   tree->root = NULL;
   tree->size = 0;
   return tree;

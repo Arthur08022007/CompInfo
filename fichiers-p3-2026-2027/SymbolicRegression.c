@@ -32,15 +32,10 @@ double srMSE(Expr *e, Dataset *ds){
     double mse = 0.0;
     int nbSamples = dsNbSamples(ds);
     for (int i = 0; i < nbSamples; i++) {
-        double *inputs = dsInputs(ds, i);
-        double output = dsOutputs(ds, i);
-        Dict *values = dictCreate(dsNbVars(ds));
-        for (int j = 0; j < dsNbVars(ds); j++) {
-            dictInsert(values, dsVarNames(ds, j), &inputs[j]);
-        }
+        Dict *values = dsInputs(ds, i);
+        double output = dsOutput(ds, i);
         double prediction = exprEval(e, values);
         mse += (prediction - output) * (prediction - output);
-        dictFree(values);
     }
     return mse / nbSamples;
 }
@@ -68,24 +63,25 @@ int srTournament(double *fitness, int n, int k){
 
 /* Returns a copy of p1 in which a random subtree is replaced by a copy of a
  * random subtree of p2. */
-Expr *srCrossover(Expr *p1, Expr *p2){
-    Expr *child = exprCopy(p1);
-    Expr *subtree = exprRandomSubtree(p2);
-    exprReplaceRandomSubtree(child, subtree);
-    exprFree(subtree);
-    return child;
+Expr *srCrossover(Expr *parent1, Expr *parent2) {
+    int k1 = randInt(exprSize(parent1));
+    int k2 = randInt(exprSize(parent2));
+
+    Expr *copy1 = exprCopy(parent1);
+    Expr *sub2 = exprSubtree(parent2, k2);
+
+    return exprReplace(copy1, k1, sub2);
 }
 
 /* Returns a copy of p in which a random subtree is replaced by a random
  * expression of depth at most 2 (see exprRandom). */
-Expr *srMutation(Expr *p, char **varNames, int nbVars, char **ops, int nbOps){
-    Expr *child = exprCopy(p);
-    Expr *subtree = exprRandom(varNames, nbVars, ops, nbOps, 2);
-    exprReplaceRandomSubtree(child, subtree);
-    exprFree(subtree);
-    return child;
-}
+Expr *srMutation(Expr *parent, char **varNames, int nbVars, char **ops, int nbOps) {
+    int k = randInt(exprSize(parent));
+    Expr *copy = exprCopy(parent);
+    Expr *newSub = exprRandom(2, varNames, nbVars, ops, nbOps);
 
+    return exprReplace(copy, k, newSub);
+}
 /* Returns a copy of p in which a random value drawn from a normal
  * distribution of mean 0 and standard deviation sigma is added to each
  * constant, sigma being drawn at random among 1, 0.1, 0.01 and 0.001. */
@@ -114,9 +110,11 @@ Expr *srPerturbation(Expr *p){
  * expression i having a depth at most 1 + (i % params->initialDepth). */
 Expr **srInitPopulation(char **varNames, int nbVars, char **ops, int nbOps,SRParams *params){
     Expr **pop = malloc(params->populationSize * sizeof(Expr *));
+    if (!pop)
+        return NULL;
     for (int i = 0; i < params->populationSize; i++) {
         int depth = 1 + (i % params->initialDepth);
-        pop[i] = exprRandom(varNames, nbVars, ops, nbOps, depth);
+        pop[i] = exprRandom(depth, varNames, nbVars, ops, nbOps);
     }
     return pop;
 }
@@ -158,8 +156,8 @@ Expr *srChild(Expr **pop, double *fitness, char **varNames, int nbVars,
  * are in ops and returns the best expression found (to be freed by the
  * caller). */
 Expr *srRun(Dataset *ds, char **ops, int nbOps, SRParams p){
-    int nbVars = dsNbVars(ds);
-    char **varNames = dsVarNames(ds);
+    int nbVars = dsNbInputs(ds);
+    char **varNames = dsInputNames(ds);
     Expr **pop = srInitPopulation(varNames, nbVars, ops, nbOps, &p);
     double *fitness = malloc(p.populationSize * sizeof(double));
     for (int i = 0; i < p.populationSize; i++) {
