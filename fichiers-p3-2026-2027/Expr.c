@@ -190,6 +190,26 @@ double exprEval(Expr *e, Dict *values){
     return nodeEval(e->root, values);
 }
 
+static int nodeCount(BTNode *node)
+{
+    if (!node)
+        return 0;
+    return 1 + nodeCount(node->left) + nodeCount(node->right);
+}
+
+static BTNode *nodeAtIndex(BTNode *node, int target, int *index)
+{
+    if (!node)
+        return NULL;
+    if ((*index)++ == target)
+        return node;
+
+    BTNode *found = nodeAtIndex(node->left, target, index);
+    if (found)
+        return found;
+    return nodeAtIndex(node->right, target, index);
+}
+
 /* Returns a random expression of depth at most maxDepth (a leaf has depth
  * 0). The leaves are variables taken among the nbVars names of varNames or
  * random constants. The internal nodes are operators taken among the nbOps
@@ -246,7 +266,7 @@ static BTNode *subRandom(int d, char **varNames, int nbVars,char **ops, int nbOp
 Expr *exprRandom(int maxDepth, char **varNames, int nbVars,char **ops, int nbOps){
     Expr *e=exprCreate();
     e->root=subRandom(maxDepth, varNames, nbVars, ops, nbOps,e);
-    e->size=0;
+    e->size=nodeCount(e->root);
     return e;
 }
 
@@ -255,30 +275,15 @@ Expr *exprSubtree(Expr *e, int k){
     if (k < 0 || k >= e->size)
         terminate("Invalid subtree index.");
 
-    BTNode *node = e->root;
     int index = 0;
+    BTNode *node = nodeAtIndex(e->root, k, &index);
+    if (!node)
+        terminate("Subtree not found.");
 
-    while (node != NULL) {
-        if (index == k) {
-            Expr *subtree = exprCreate();
-            subtree->root = copyNode(node);
-            subtree->size = 1; // Initialize size to 1 for the root node
-            return subtree;
-        }
-
-        if (node->left != NULL) {
-            node = node->left;
-            index++;
-        } else if (node->right != NULL) {
-            node = node->right;
-            index++;
-        } else {
-            break; // No more children to traverse
-        }
-    }
-
-    terminate("Subtree not found.");
-    return NULL; // This line will never be reached due to terminate
+    Expr *subtree = exprCreate();
+    subtree->root = copyNode(node);
+    subtree->size = nodeCount(subtree->root);
+    return subtree;
 }
 
 /* Replaces the subtree of e rooted at node k (0 <= k < size) by sub and
@@ -288,42 +293,28 @@ Expr *exprReplace(Expr *e, int k, Expr *sub){
     if (k < 0 || k >= e->size)
         terminate("Invalid subtree index.");
 
-    BTNode *node = e->root;
     int index = 0;
+    BTNode *node = nodeAtIndex(e->root, k, &index);
+    if (!node)
+        terminate("Subtree not found.");
 
-    while (node != NULL) {
-        if (index == k) {
-            if (node->parent != NULL) {
-                if (node->parent->left == node) {
-                    node->parent->left = sub->root;
-                } else {
-                    node->parent->right = sub->root;
-                }
-                sub->root->parent = node->parent;
-            } else {
-                e->root = sub->root;
-                sub->root->parent = NULL;
-            }
-
-
-            FreeNodesRec(node);
-            free(sub);
-
-            return e;
-        }
-
-        if (node->left != NULL) {
-            node = node->left;
-            index++;
-        } else if (node->right != NULL) {
-            node = node->right;
-            index++;
-        } else {
-            break;
-        }
+    int removedSize = nodeCount(node);
+    int newSize = sub->size;
+    if (node->parent != NULL) {
+        if (node->parent->left == node)
+            node->parent->left = sub->root;
+        else
+            node->parent->right = sub->root;
+        sub->root->parent = node->parent;
+    } else {
+        e->root = sub->root;
+        sub->root->parent = NULL;
     }
 
-    terminate("Subtree not found.");
+    e->size += newSize - removedSize;
+    FreeNodesRec(node);
+    free(sub);
+    return e;
 }
 
 /* Adds to each constant of e a random value drawn from a normal
@@ -331,7 +322,7 @@ Expr *exprReplace(Expr *e, int k, Expr *sub){
 void exprPerturbConstants(Expr *e, double sigma){
     if (e->root->type==0){
         e->root->value+=randNormal()*sigma;
-    } else {
+    } else if (e->root->type==2) {
         Expr *left=exprCreate();
         left->root=e->root->left;
         exprPerturbConstants(left,sigma);

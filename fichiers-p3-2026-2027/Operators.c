@@ -98,6 +98,6 @@ void opRegister(const char *name, int arity, double (*eval)(double, double)){
         terminate("Operator cannot be created due to malloc error");
     operation->arity = arity;
     operation->func  = eval;
-    dictInsert(op, name, op);  
+    dictInsert(op, name, operation);
 }
 
