@@ -4,21 +4,72 @@
 
 #include "Expr.h"
 #include "Random.h"
+#include "Operators.h"
 
-typedef struct BTNode_t BTNode;
 
-struct Expr_t{
-    BTNode *root;  
+typedef struct BTNode {
+    int type; //O si valeur 1 si var et 2 si operateur
+    double value;
+
+    const char *name;
+    struct BTNode *left;
+    struct BTNode *right;
+    struct BTNode *parent;
+} BTNode;
+
+struct Expr_t {
+    BTNode *root;
     int size;
 };
-struct BTNode_t {
-    BTNode *parent;
-    BTNode *left;
-    BTNode *right;
-    int data;
-};
 
-Expr  *exprCreate(void) {
+static BTNode *createNode(int type, char *name, double value)
+{
+    BTNode *n = malloc(sizeof(BTNode));
+    if (!n)
+        terminate("Node can not be created");
+    if (type == 0) {
+        n->type = 0;
+        n->name = NULL;
+    } else if (type == 1) {
+        n->type = 1;
+        n->name = name;
+    } else if (type == 2) {
+        n->type = 2;
+        n->name = name;
+    }
+    n->value = value;
+    n->left = NULL;
+    n->right = NULL;
+    n->parent = NULL;
+    return n;
+}
+
+BTNode *btCreateRoot(Expr_t *tree, void *data)
+{
+    BTNode *root = createNode(data);
+    tree->root = root;
+    return root;
+}
+
+BTNode *btInsertLeft(Expr_t *tree, BTNode *n, void *data)
+{
+    (void)(tree);
+    BTNode *nleft = createNode(data);
+    n->left = nleft;
+    nleft->parent = n;
+    return nleft;
+}
+
+BTNode *btInsertRight(Expr_t *tree, BTNode *n, void *data)
+{
+    (void)(tree);
+    BTNode *nright = createNode(data);
+    n->right = nright;
+    nright->parent = n;
+    return nright;
+}
+
+static Expr  *exprCreate(void) {
   Expr *tree = malloc(sizeof(Expr));
   if (!tree)
     terminate("Expr can not be created");
@@ -30,6 +81,291 @@ Expr  *exprCreate(void) {
 
 Expr *exprConst(double value){
     Expr *expr=exprCreate();
-    
+    BTNode *node=createNode(0,NULL,value);
+    expr->root=node;
+    expr->size=1;
+    return expr;
+}
+
+Expr *exprVar(const char *name){
+    Expr *expr=exprCreate();
+    BTNode *node=createNode(1,name,0);
+    expr->root=node;
+    expr->size=1;
+    return expr;
+}
+
+Expr *exprOp(const char *op, Expr *left, Expr *right){
+    Expr *expr=exprCreate();
+    BTNode *node=createNode(2,op,0);
+    node->left=left->root;
+    node->right=right->root;
+    left->root->parent=node;
+    right->root->parent=node;
+    expr->root=node;
+    expr->size=1+left->size+right->size;
+    free(left);
+    free(right);
+    return expr;
+}
+
+static void FreeNodesRec(BTNode *n)
+{
+    if (!n)
+        return;
+    FreeNodesRec(n->left);
+    FreeNodesRec(n->right);
+    free(n);
+}
+
+void exprFree(Expr *e)
+{
+    FreeNodesRec(e->root);
+    free(e);
+}
+
+static BTNode *copyNode(BTNode *node) {
+    if (!node)
+        return NULL;
+    BTNode *newNode = createNode(node->type, node->name, node->value);
+    newNode->left = copyNode(node->left);
+    newNode->right = copyNode(node->right);
+    if (newNode->left)
+        newNode->left->parent = newNode;
+    if (newNode->right)
+        newNode->right->parent = newNode;
+    return newNode;
+}
+
+/* Returns a copy of the expression. */
+Expr *exprCopy(Expr *e){
+    Expr *copy = exprCreate();
+    copy->size = e->size;
+
+
+
+    copy->root = copyNode(e->root);
+    return copy;
+}
+
+/* Returns the number of nodes of the expression. */
+int exprSize(Expr *e){
+    return e->size;
+}
+
+/* Prints the expression in infix notation with parentheses around each
+ * binary operation, e.g. ((x + 2) * sin(y)). */
+static void nodePrint(BTNode *n, FILE *fp){
+    if (n->type==0){
+        fprintf(fp, "(%g)", n->value);
+    } else if (n->type == 1){
+        fprintf(fp, "%s", n->name);
+    } else {
+        int arity = opArity(n->name);
+        if (arity == 1){
+            fprintf(fp, "%s(",n->name);
+            nodePrint(n->left,fp);
+            fprintf(fp,")");
+
+        }else{
+            fprintf(fp, "(");
+            nodePrint(n->left, fp);
+            fprintf(fp, " %s ", n->name);
+            nodePrint(n->right, fp);
+            fprintf(fp, ")");
+        }
+    }
+}
+
+
+
+
+void exprPrint(Expr *e, FILE *fp){
+    nodePrint(e->root, fp);
+}
+
+/* Returns the value of the expression. The value of a variable of name v is
+ * *(double *)dictSearch(values, v). */
+
+static double nodeEval(BTNode *n, Dict *values){
+    if (n->type==0){
+        return n->value;
+    } else if (n->type == 1){
+        return *(double *)dictSearch(values, n->name);
+    } else {
+        int arity = opArity(n->name);
+        if (arity == 1){
+            return opApply(n->name,nodeEval(n->left,values),0);
+
+        }else{
+            return opApply(n->name,nodeEval(n->left,values),nodeEval(n->right,values));
+        }
+    }
+}
+double exprEval(Expr *e, Dict *values){
+    return nodeEval(e->root, values);
+}
+
+/* Returns a random expression of depth at most maxDepth (a leaf has depth
+ * 0). The leaves are variables taken among the nbVars names of varNames or
+ * random constants. The internal nodes are operators taken among the nbOps
+ * operator names of ops. */
+static BTNode *randomSheet(char **varNames, int nbVars, Expr *e){
+    int randVar=randInt(10);
+    if(randVar<6){
+        int idx=randInt(nbVars);
+        return createNode(1,varNames[idx],0.0);
+
+    }else{
+        int randVar=randInt(2);
+        if(randVar){
+            return createNode(0,"0",randInt(11)-5);
+        }else{
+            return createNode(0,"0",(randUniform()-0.5)*10.0);
+        }
+
+    }
+}
+static BTNode *randomOp(int d, char **varNames, int nbVars,char **ops, int nbOps, Expr *e){
+    int randOperator=randInt(nbOps);// trouver l'opérateur correspondant au numéro aléatoire
+    const char *opName=ops[randOperator];
+
+    BTNode *node=createNode(2,opName,0);
+    node->left=subRandom(d-1,varNames,nbVars,ops,nbOps,e);
+    if(node->left){
+        node->left->parent=node;
+        e->size++;
+    }
+    if(opArity(opName)==2){
+        node->right=subRandom(d-1,varNames,nbVars,ops,nbOps,e);
+        if(node->right){
+            node->right->parent=node;
+            e->size++;
+        }
+    }
+
+    return node;
 
 }
+static BTNode *subRandom(int d, char **varNames, int nbVars,char **ops, int nbOps, Expr *e){
+    if(d==0){
+        return randomSheet(varNames, nbVars,e);
+    }
+
+    int randVar=randInt(10);
+    if(randVar<3){
+        return randomSheet(varNames, nbVars,e);
+    }else{
+        return randomOp(d,varNames,nbVars,ops,nbOps,e);
+    }
+}
+Expr *exprRandom(int maxDepth, char **varNames, int nbVars,char **ops, int nbOps){
+    Expr *e=exprCreate();
+    e->root=subRandom(maxDepth, varNames, nbVars, ops, nbOps,e);
+    e->size=0;
+    return e;
+}
+
+/* Returns a copy of the subtree of e rooted at node k (0 <= k < size). */
+Expr *exprSubtree(Expr *e, int k){
+    if (k < 0 || k >= e->size)
+        terminate("Invalid subtree index.");
+
+    BTNode *node = e->root;
+    int index = 0;
+
+    while (node != NULL) {
+        if (index == k) {
+            Expr *subtree = exprCreate();
+            subtree->root = copyNode(node);
+            subtree->size = 1; // Initialize size to 1 for the root node
+            return subtree;
+        }
+
+        if (node->left != NULL) {
+            node = node->left;
+            index++;
+        } else if (node->right != NULL) {
+            node = node->right;
+            index++;
+        } else {
+            break; // No more children to traverse
+        }
+    }
+
+    terminate("Subtree not found.");
+    return NULL; // This line will never be reached due to terminate
+}
+
+/* Replaces the subtree of e rooted at node k (0 <= k < size) by sub and
+ * returns the resulting expression. The replaced subtree is freed. sub
+ * becomes part of the result: it must not be used anymore by the caller. */
+Expr *exprReplace(Expr *e, int k, Expr *sub){
+    if (k < 0 || k >= e->size)
+        terminate("Invalid subtree index.");
+
+    BTNode *node = e->root;
+    int index = 0;
+
+    while (node != NULL) {
+        if (index == k) {
+            if (node->parent != NULL) {
+                if (node->parent->left == node) {
+                    node->parent->left = sub->root;
+                } else {
+                    node->parent->right = sub->root;
+                }
+                sub->root->parent = node->parent;
+            } else {
+                e->root = sub->root;
+                sub->root->parent = NULL;
+            }
+
+
+            FreeNodesRec(node);
+            free(sub);
+
+            return e;
+        }
+
+        if (node->left != NULL) {
+            node = node->left;
+            index++;
+        } else if (node->right != NULL) {
+            node = node->right;
+            index++;
+        } else {
+            break;
+        }
+    }
+
+    terminate("Subtree not found.");
+}
+
+/* Adds to each constant of e a random value drawn from a normal
+ * distribution of mean 0 and standard deviation sigma. */
+void exprPerturbConstants(Expr *e, double sigma){
+    if (e->root->type==0){
+        e->root->value+=randNormal()*sigma;
+    } else {
+        Expr *left=exprCreate();
+        left->root=e->root->left;
+        exprPerturbConstants(left,sigma);
+        free(left);
+
+        if (opArity(e->root->name)==2){
+            Expr *right=exprCreate();
+            right->root=e->root->right;
+            exprPerturbConstants(right,sigma);
+            free(right);
+        }
+    }
+}
+/* (Bonus) Simplifies e by replacing each subtree that contains no variable
+ * by the constant equal to its value, and returns the result. e must not
+ * be used anymore by the caller (use the returned expression instead). 
+ * Any additional simplifications can be applied as soon as they do not
+ * change the value of the expression and reduce or keep constant the number
+ * of nodes. For instance, 1*b, a*0, and b/1 can be simplified respectively
+ * in b, 0, and b. */
+Expr *exprSimplify(Expr *e);
