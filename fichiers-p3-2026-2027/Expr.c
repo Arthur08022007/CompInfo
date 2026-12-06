@@ -22,6 +22,14 @@ struct Expr_t {
     int size;
 };
 
+static void terminate(const char *message)
+{
+    fprintf(stderr, "%s\n", message);
+    exit(EXIT_FAILURE);
+}
+
+static BTNode *subRandom(int d, char **varNames, int nbVars, char **ops,int nbOps, Expr *e);
+
 static BTNode *createNode(int type, const char *name, double value)
 {
     BTNode *n = malloc(sizeof(BTNode));

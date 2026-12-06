@@ -13,6 +13,11 @@ typedef struct {
 
 static Dict *op = NULL;
 
+static void terminate(const char *message)
+{
+    fprintf(stderr, "%s\n", message);
+    exit(EXIT_FAILURE);
+}
 
 
 static double addition(double a, double b){
@@ -77,7 +82,7 @@ int opExists(const char *name){
     return dictContains(op,name);
 }
 
-int opParity(const char *name){
+int opArity(const char *name){
     Operator *o =dictSearch(op,name);
     return o->arity;
 }
