@@ -80,16 +80,19 @@ Expr *exprVar(const char *name){
 }
 
 Expr *exprOp(const char *op, Expr *left, Expr *right){
+    int arity = opArity(op);
     Expr *expr=exprCreate();
     BTNode *node=createNode(2,op,0);
     node->left=left->root;
-    node->right=right->root;
+    node->right=arity == 2 ? right->root : NULL;
     left->root->parent=node;
-    right->root->parent=node;
+    if (arity == 2)
+        right->root->parent=node;
     expr->root=node;
-    expr->size=1+left->size+right->size;
+    expr->size=1+left->size+(arity == 2 ? right->size : 0);
     free(left);
-    free(right);
+    if (arity == 2)
+        free(right);
     return expr;
 }
 
